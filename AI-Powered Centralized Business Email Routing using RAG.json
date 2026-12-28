@@ -1,0 +1,783 @@
+{
+  "name": "AI-Powered Centralized Business Email Routing using RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "NOVEL - Submit Your Problem",
+        "formDescription": "Tell us about your issue or enquiry. Our team will route it to the right department.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your Email",
+              "fieldType": "email",
+              "fieldName": "customer_email",
+              "placeholder": "you@example.com",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Subject",
+              "fieldName": "subject",
+              "placeholder": "Short title of your problem",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Describe Your Problem",
+              "fieldType": "textarea",
+              "fieldName": "problem_description",
+              "placeholder": "Please give as much detail as possible",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Submit Problem",
+          "path": "novel-customer-problem",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thank you. Your problem has been received and sent to the right department."
+            }
+          }
+        }
+      },
+      "id": "fc482fe8-14f4-4511-a17c-7786ebfa7590",
+      "name": "Customer Complaint Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -16,
+        -32
+      ],
+      "webhookId": "6b4dd4b8-aad6-4962-9845-d154ce97cbdd"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c5491178-645f-47ac-9d25-e77c0cfc6422",
+              "name": "sender",
+              "value": "={{ $json.From || $json.customer_email }}",
+              "type": "string"
+            },
+            {
+              "id": "a1b930fa-8a8b-46a0-920f-60ad1f84dfba",
+              "name": "subject",
+              "value": "={{ $json.Subject || $json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "5d615937-3365-4a39-b44a-6b5bc136201e",
+              "name": "email_body",
+              "value": "={{ $json.snippet || $json.problem_description }}",
+              "type": "string"
+            },
+            {
+              "id": "3fc83263-37d4-4b76-8231-05b016e7f8ea",
+              "name": "message_id",
+              "value": "={{ $json.id || (\"form-\" + $execution.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "2f0ef7d9-01b1-4cd1-b8c6-861ec3c5ac69",
+              "name": "received_date",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "87880edf-c217-4f69-99e8-568986fde372",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $(\"Edit Fields\").item.json.subject }}{{ $(\"Edit Fields\").item.json.sender }}{{ $(\"Edit Fields\").item.json.email_body }}Choose the department based on the actual email content.\n\nCustomer Support - Complaints and technical issues.\nFinance - Payments, invoices and billing.\nHR - Recruitment, leave and attendance.\nSales - Product enquiries and new customers.\n\nReturn only ONE department for ONE email.",
+        "options": {
+          "systemMessage": "You are NOVEL's Email Routing Assistant.\n\nYour job is to read incoming emails and identify the correct department using the company policies stored in Supabase Vector Store.\n\nDepartments:\n- Customer Support: bluehour3012@gmail.com\n- Finance: internship.lifecycle@gmail.com\n- HR: sriii30000000000000@gmail.com\n- Sales: apieieieie219@gmail.com\n\nInstructions:\n1. Understand the incoming email.\n2. Identify the department that best matches the email.\n3. Use the Supabase Vector Store to retrieve relevant department policies.\n4. Assign HIGH priority to urgent customer complaints.\n5. Never expose confidential payment or employee information.\n6. Return only valid JSON in this format:\n\n{\n  \"department\": \"Department Name (exactly one of: Customer Support, Finance, HR, Sales)\",\n  \"department_email\": \"department email\",\n  \"priority\": \"HIGH or NORMAL\",\n  \"problem_summary\": \"One or two sentences describing the customer problem\",\n  \"reason\": \"Short explanation\"\n}"
+        }
+      },
+      "id": "dce9dd95-9fcc-4cf4-93a2-e16517e8448c",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "8b48724c-b978-46b4-b0f5-c0ac194e547d",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        128
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "P6mZeA9565SvKmJ9",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Retrieve the most relevant business email routing policies from the Supabase vector database. Identify the correct department based on the incoming email content: Customer Support, Finance, HR, or Sales. Return the relevant policy information to the AI Agent for accurate email classification and routing.",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "id": "0fdeecf4-90f4-4b31-a308-4e07ec3187fd",
+      "name": "RAG Policy Retrieval",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        1024,
+        128
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "IAs5VpqD4zCRfx0J",
+          "name": "Supabase account 3"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "20fe1b07-5f46-438b-89ff-fdeedc9ea45c",
+      "name": "Embeddings Google Gemini1",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        272
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "P6mZeA9565SvKmJ9",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "85d818f9-7fbb-4fcb-91ed-bb500acfb830",
+              "name": "department",
+              "value": "={{ JSON.parse($json.output.match(/{[^]*}/)[0]).department }}",
+              "type": "string"
+            },
+            {
+              "id": "49c3005f-db96-4b23-a353-f50ec44085d8",
+              "name": "department_email",
+              "value": "={{ JSON.parse($json.output.match(/{[^]*}/)[0]).department_email }}",
+              "type": "string"
+            },
+            {
+              "id": "4c5c4bca-3446-493c-ae08-a67b7e385a3a",
+              "name": "priority",
+              "value": "={{ JSON.parse($json.output.match(/{[^]*}/)[0]).priority }}",
+              "type": "string"
+            },
+            {
+              "id": "20706fcf-5a65-44c8-9311-e7c5fdaf6e82",
+              "name": "problem_summary",
+              "value": "={{ JSON.parse($json.output.match(/{[^]*}/)[0]).problem_summary }}",
+              "type": "string"
+            },
+            {
+              "id": "516f042e-5b9b-4b37-869e-f12366d5a0d9",
+              "name": "reason",
+              "value": "={{ JSON.parse($json.output.match(/{[^]*}/)[0]).reason }}",
+              "type": "string"
+            },
+            {
+              "id": "99dd0226-2613-473b-b456-b6292d21a302",
+              "name": "message_id",
+              "value": "={{ $(\"Edit Fields\").item.json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "7ea18f65-da65-4315-8202-0973912d2c89",
+              "name": "sender",
+              "value": "={{ $(\"Edit Fields\").item.json.sender }}",
+              "type": "string"
+            },
+            {
+              "id": "03b01b26-2326-4bea-9524-99b979caba15",
+              "name": "subject",
+              "value": "={{ $(\"Edit Fields\").item.json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "acc2c332-13c8-4ec8-b124-4c21e3d8a522",
+              "name": "email_body",
+              "value": "={{ $(\"Edit Fields\").item.json.email_body }}",
+              "type": "string"
+            },
+            {
+              "id": "f6bf52fa-496e-40aa-aea0-0ca6f831b454",
+              "name": "received_date",
+              "value": "={{ $(\"Edit Fields\").item.json.received_date }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c4145462-08d8-4bb1-9ab4-84fceaf059fb",
+      "name": "Parse Classification",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1280,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1cXYB96S3bPwtI8gQLrWx0RSAA7tr4k8CloOX8d26PcA",
+          "mode": "list",
+          "cachedResultName": "Novel Gmail Info",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cXYB96S3bPwtI8gQLrWx0RSAA7tr4k8CloOX8d26PcA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Complaints",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cXYB96S3bPwtI8gQLrWx0RSAA7tr4k8CloOX8d26PcA/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": [
+            {
+              "id": "department ",
+              "displayName": "department ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "department_email",
+              "displayName": "department_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "problem_summary",
+              "displayName": "problem_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email_body",
+              "displayName": "email_body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "received_date",
+              "displayName": "received_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "department",
+              "displayName": "department",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "237a5edc-909f-4a24-ac7f-f4adc4d8b441",
+      "name": "Log Email to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1616,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "NN6r7mC45O9XIWJF",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Parse Classification\").item.json.department }}",
+                    "rightValue": "Customer Support",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d5d67c6c-314d-4632-9bf8-557c2a86734d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6ecd20b7-ddfb-45ff-af86-d1ccb6f5552c",
+                    "leftValue": "={{ $(\"Parse Classification\").item.json.department }}",
+                    "rightValue": "Finance",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "acfa60b2-313f-4122-8e20-9372bee381d9",
+                    "leftValue": "={{ $(\"Parse Classification\").item.json.department }}",
+                    "rightValue": "HR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "1093a533-5014-4996-a927-20ce106fc2ef",
+                    "leftValue": "={{ $(\"Parse Classification\").item.json.department }}",
+                    "rightValue": "Sales",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7cc8ff76-f574-4ecc-a2ed-af1aa483fbab",
+      "name": "Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2000,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "bluehour3012@gmail.com",
+        "subject": "={{ $(\"Edit Fields\").item.json.subject }}",
+        "emailType": "text",
+        "message": "=Dear Customer Support Team,  A new email has been received and classified as Customer Support.  From: {{ $(\"Edit Fields\").item.json.sender }} Subject: {{ $(\"Edit Fields\").item.json.subject }}  Email Content: {{ $(\"Edit Fields\").item.json.email_body }}  Department: {{ $(\"Parse Classification\").item.json.department }} Priority: {{ $(\"Parse Classification\").item.json.priority }} Reason: {{ $(\"Parse Classification\").item.json.reason }}  Problem Summary: {{ $(\"Parse Classification\").item.json.problem_summary }}  Resolve this issue (enter the resolution): https://abirami30.app.n8n.cloud/form/novel-resolution?Email_ID={{ $(\"Edit Fields\").item.json.message_id }}  Please review and take the necessary action.  Regards, Business Email Routing System",
+        "options": {}
+      },
+      "id": "b31a0b0c-13e0-4fb7-b27c-24a5e388b8d4",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2336,
+        -416
+      ],
+      "webhookId": "3178cb31-a08b-4801-aa75-1ca1c51449f0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DEGU0vMl3M1nZ3ja",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "internship.lifecycle@gmail.com",
+        "subject": "={{ $(\"Edit Fields\").item.json.subject }}",
+        "emailType": "text",
+        "message": "=Dear Finance Team,  A new email has been classified as Finance.  From: {{ $(\"Edit Fields\").item.json.sender }} Subject: {{ $(\"Edit Fields\").item.json.subject }}  Email Content: {{ $(\"Edit Fields\").item.json.email_body }}  Department: {{ $(\"Parse Classification\").item.json.department }} Priority: {{ $(\"Parse Classification\").item.json.priority }} Reason: {{ $(\"Parse Classification\").item.json.reason }}  Problem Summary: {{ $(\"Parse Classification\").item.json.problem_summary }}  Resolve this issue (enter the resolution): https://abirami30.app.n8n.cloud/form/novel-resolution?Email_ID={{ $(\"Edit Fields\").item.json.message_id }}  Please review and take the necessary action.  Regards, Business Email Routing System",
+        "options": {}
+      },
+      "id": "2cf20446-5553-4066-bd36-8b4b53961987",
+      "name": "Send a message1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2336,
+        -224
+      ],
+      "webhookId": "384a62bd-89bc-4e1d-befb-f149af55d5bd",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DEGU0vMl3M1nZ3ja",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "sriii30000000000000@gmail.com",
+        "subject": "={{ $(\"Edit Fields\").item.json.subject }}",
+        "emailType": "text",
+        "message": "=Dear HR Team,  A new email has been classified as HR.  From: {{ $(\"Edit Fields\").item.json.sender }} Subject: {{ $(\"Edit Fields\").item.json.subject }}  Email Content: {{ $(\"Edit Fields\").item.json.email_body }}  Department: {{ $(\"Parse Classification\").item.json.department }} Priority: {{ $(\"Parse Classification\").item.json.priority }} Reason: {{ $(\"Parse Classification\").item.json.reason }}  Problem Summary: {{ $(\"Parse Classification\").item.json.problem_summary }}  Resolve this issue (enter the resolution): https://abirami30.app.n8n.cloud/form/novel-resolution?Email_ID={{ $(\"Edit Fields\").item.json.message_id }}  Please review and take the necessary action.  Regards, Business Email Routing System",
+        "options": {}
+      },
+      "id": "f316edfb-f241-4365-b632-bb71ea8c09a5",
+      "name": "Send a message2",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2336,
+        -32
+      ],
+      "webhookId": "f45f4b0b-2700-462c-a239-6928917b0272",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DEGU0vMl3M1nZ3ja",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "apieieieie219@gmail.com",
+        "subject": "={{ $(\"Edit Fields\").item.json.subject }}",
+        "emailType": "text",
+        "message": "=Dear Sales Team,  A new email has been classified as Sales.  From: {{ $(\"Edit Fields\").item.json.sender }} Subject: {{ $(\"Edit Fields\").item.json.subject }}  Email Content: {{ $(\"Edit Fields\").item.json.email_body }}  Department: {{ $(\"Parse Classification\").item.json.department }} Priority: {{ $(\"Parse Classification\").item.json.priority }} Reason: {{ $(\"Parse Classification\").item.json.reason }}  Problem Summary: {{ $(\"Parse Classification\").item.json.problem_summary }}  Resolve this issue (enter the resolution): https://abirami30.app.n8n.cloud/form/novel-resolution?Email_ID={{ $(\"Edit Fields\").item.json.message_id }}  Please review and take the necessary action.  Regards, Business Email Routing System",
+        "options": {}
+      },
+      "id": "cb45daae-8e08-47f0-a268-3b649b082daa",
+      "name": "Send a message3",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2336,
+        160
+      ],
+      "webhookId": "f349ef42-90f3-4863-bb1c-26b6ce71d076",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DEGU0vMl3M1nZ3ja",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.customer_email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "=```html\n<h2>New Customer Problem Received</h2>\n\n<p><b>Customer Email:</b> {{ $json.customer_email }}</p>\n\n<p><b>Subject:</b> {{ $json.subject }}</p>\n\n<p><b>Problem Description:</b> {{ $json.problem_description }}</p>\n\n<p><b>Received Date:</b> {{ $json.submittedAt }}</p>\n\n<hr>\n\n<p>Please review the customer problem and take necessary action.</p>\n```\n",
+        "options": {}
+      },
+      "id": "f5f2a367-e3c0-4e8b-928c-e2516976cc0b",
+      "name": "Send a message4",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        192,
+        -32
+      ],
+      "webhookId": "b210af8a-1e0f-4625-8129-31583d1cffef",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DEGU0vMl3M1nZ3ja",
+          "name": "Gmail account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Customer Complaint Form": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a message4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG Policy Retrieval": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "RAG Policy Retrieval",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification": {
+      "main": [
+        [
+          {
+            "node": "Log Email to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Email to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "277074e2-945e-4c5b-b1a2-59f79afd10fc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05f019535d611b864dc7b9e3297329fa784d840f9387d0f2f3cd0753970dd467"
+  },
+  "nodeGroups": [],
+  "id": "BfkzA036f6wXrnDx",
+  "tags": []
+}
